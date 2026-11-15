@@ -12,7 +12,8 @@
   <li><a href="https://seki999.github.io/minikube-kubernetes-learning-lab/#/" target="_blank" rel="noopener noreferrer">minikube-kubernetes-learning-lab</a></li>
   <li><a href="https://seki999.github.io/kubernetes-interactive-learning-lab/" target="_blank" rel="noopener noreferrer">kubernetes-interactive-learning-lab</a></li>
   <li><a href="https://seki999.github.io/DialogueFlow_GitHub_OnLine" target="_blank" rel="noopener noreferrer">我的学习利器</a></li>
-  <li><a href="https://seki999.github.io/toeic-visual-vocabulary" target="_blank" rel="noopener noreferrer">看图片复习单词</a></li>
+  <li><a href="https://seki999.github.io/toeic-visual-vocabulary" target="_blank" rel="noopener noreferrer">看图片复习托业单词</a></li>
+  <li><a href="https://seki999.github.io/cet4-visual-vocabulary" target="_blank" rel="noopener noreferrer">看图片复习四级单词</a></li>
   <li><a href="https://seki999.github.io/AWS_Cloud_Ops_Adventure_Web" target="_blank" rel="noopener noreferrer">aws游戏</a></li>
   <li><a href="https://seki999.github.io/OCI_Cloud_Commander_Web" target="_blank" rel="noopener noreferrer">oci游戏</a></li>
 </ul>
