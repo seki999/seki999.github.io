@@ -96,6 +96,15 @@ h1{margin:0 0 .5rem;font-size:1.7rem;}
     <textarea id="textInput" class="text-area"></textarea>
   </div>
 
+  <div class="control-group">
+    <details id="ttsFilterPanel">
+      <summary style="cursor:pointer">朗读过滤设置（原文保持不变）</summary>
+      <div id="ttsFilterOptions" style="display:flex;flex-wrap:wrap;gap:12px;margin:10px 0"></div>
+      <label for="ttsFilteredPreview">实际朗读文本预览：</label>
+      <pre id="ttsFilteredPreview" style="white-space:pre-wrap;overflow:auto;max-height:220px;margin:8px 0"></pre>
+    </details>
+  </div>
+
   <div class="action-buttons">
     <button id="btnRead" class="action-button">朗读</button>
     <button id="btnSpeakDownload" class="action-button">生成语音并下载 (WAV)</button>
@@ -227,12 +236,51 @@ function speakLine(text,voice,rate){
   if(typeof window.AudioContext!=='undefined'){try{const ctx=new window.AudioContext();if(ctx.state==='suspended')ctx.resume();const source=ctx.createBufferSource();source.buffer=ctx.createBuffer(1,1,22050);source.connect(ctx.destination);source.start(0);setTimeout(()=>ctx.close(),200);}catch(e){}}
   return new Promise((resolve,reject)=>{try{synth.cancel();}catch(e){}const u=new SpeechSynthesisUtterance(text);if(voice)u.voice=voice;u.rate=rate;u.onend=()=>resolve();u.onerror=e=>reject(e);synth.speak(u);});
 }
+const filterDefaults={"ipa":true,"square":true,"round":false,"chineseRound":false,"corner":true,"brace":true};
+let filterSettings={...filterDefaults};
+try{const saved=JSON.parse(localStorage.getItem('multilangduo.ttsFilters')||'{}');for(const key of Object.keys(filterDefaults))if(typeof saved?.[key]==='boolean')filterSettings[key]=saved[key];}catch(e){}
+function filterSpeechText(text, settings){
+  if(settings.ipa){
+    const ipa=/[\u0250-\u02FF\u0300-\u036F\u1D00-\u1D7Fæðøŋɡ]/u;
+    const ipaOnly=/^\s*(?:(?:UK|US)\s*)?\/[a-zA-Z\u00C0-\u02FF\u0300-\u036F\u1D00-\u1D7F.\s]+\/(?:[\s,，;；]*(?:(?:UK|US)\s*)?\/[a-zA-Z\u00C0-\u02FF\u0300-\u036F\u1D00-\u1D7F.\s]+\/)*[\s,，;；]*$/i;
+    if(ipaOnly.test(text)&&!text.includes(' / ')&&!/\/(?:home|tmp|usr|var|etc|api|bin|dev|opt|root)\//i.test(text))return '';
+    text=text.replace(/(^|[\s,，;；(（])\/([a-zA-Z\u00C0-\u02FF\u0300-\u036F\u1D00-\u1D7F.\s]+)\/(?=$|[\s,，;；.!?。！？)）])/g,(all,prefix,body)=>ipa.test(body)?prefix:all);
+  }
+  if(settings.square) text=text.replace(/\[[^\]\n]*\]/g,' ');
+  if(settings.round) text=text.replace(/\([^()\n]*\)/g,' ');
+  if(settings.chineseRound) text=text.replace(/（[^（）\n]*）/g,' ');
+  if(settings.corner) text=text.replace(/【[^【】\n]*】/g,' ');
+  if(settings.brace) text=text.replace(/\{[^{}\n]*\}/g,' ');
+  text=text.replace(/["“”]/g,'').trim().replace(/^[\s,，;；、]+|[\s,，;；、]+$/g,'');
+  return /[\p{L}\p{N}\p{S}]/u.test(text)?text:'';
+}
+function refreshFilteredPreview(){
+  const output=getLines().map(raw=>{
+    const line=raw.trim();
+    if(/^\{(?:confirm|确认)\}$/i.test(line)||/\{(?:pause|静音):\d+(?:\.\d+)?\}/i.test(line))return line;
+    const {utterText}=parseLine(line);
+    return utterText?((line.match(/^Speaker [12]:/)||[''])[0]+' '+utterText).trim():'';
+  }).filter(Boolean).join('\n');
+  document.getElementById('ttsFilteredPreview').textContent=output||'（没有需要朗读的文本）';
+}
+function initTtsFilters(){
+  const labels={ipa:'/ ... / 国际音标',square:'[ ... ]',round:'( ... )',chineseRound:'（ ... ）',corner:'【 ... 】',brace:'{ ... } 备注'};
+  for(const key of Object.keys(labels)){
+    const label=document.createElement('label'),input=document.createElement('input');
+    input.type='checkbox';input.checked=filterSettings[key];
+    input.addEventListener('change',()=>{filterSettings[key]=input.checked;try{localStorage.setItem('multilangduo.ttsFilters',JSON.stringify(filterSettings));}catch(e){}refreshFilteredPreview();});
+    label.append(input,' '+labels[key]);document.getElementById('ttsFilterOptions').append(label);
+  }
+  textEl.addEventListener('input',()=>{renderPreview();refreshFilteredPreview();});
+  refreshFilteredPreview();
+}
+
 function parseLine(raw){
   let utterText=raw;let voice=null;let rate=speaker1Rate;
   if(raw.startsWith('Speaker 1:')){utterText=raw.replace(/^Speaker 1:\s*/,'');voice=voices.find(v=>v.voiceURI===speaker1VoiceEl.value);rate=speaker1Rate;}
   else if(raw.startsWith('Speaker 2:')){utterText=raw.replace(/^Speaker 2:\s*/,'');voice=voices.find(v=>v.voiceURI===speaker2VoiceEl.value);rate=speaker2Rate;}
   else{voice=voices.find(v=>v.voiceURI===speaker1VoiceEl.value);rate=speaker1Rate;}
-  utterText=utterText.replace(/\[.*?\]/g,'');return{utterText,voice,rate};
+  utterText=filterSpeechText(utterText,filterSettings);return{utterText,voice,rate};
 }
 
 const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;let recognition=null;
@@ -262,7 +310,7 @@ async function readAloud(){
     if(cancelRequested)break;updateActiveLine(i);const currentLine=lines[i].trim();const pauseMatch=currentLine.match(/\{(pause|静音):(\d+(\.\d+)?)\}/i);const confirmMatch=currentLine.match(/^\{(confirm|确认)\}$/i);
     if(confirmMatch){const shouldContinue=await listenAndRecognize({confirmMode:true});if(!shouldContinue){cancelRequested=true;setError('已取消。');}}
     else if(pauseMatch){const duration=parseFloat(pauseMatch[2]);btnCancel.disabled=false;try{await listenAndRecognize({duration});}catch(e){setError('语音识别失败: '+e);cancelRequested=true;}}
-    else{const{utterText,voice,rate}=parseLine(currentLine);if(!voice){setError('未找到语音。');break;}btnCancel.disabled=false;try{await speakLine(utterText,voice,rate);}catch(e){console.error(e);setError('朗读出错。');break;}}
+    else{const{utterText,voice,rate}=parseLine(currentLine);if(!utterText)continue;if(!voice){setError('未找到语音。');break;}btnCancel.disabled=false;try{await speakLine(utterText,voice,rate);}catch(e){console.error(e);setError('朗读出错。');break;}}
   }
   synth.cancel();updateActiveLine(-1);btnRead.disabled=false;btnSpeakDownload.disabled=false;btnCancel.disabled=true;showSummaryModal();
 }
@@ -279,7 +327,7 @@ async function speakAndDownload(){
     if(cancelRequested)break;updateActiveLine(i);const currentLine=lines[i].trim();const pauseMatch=currentLine.match(/\{(pause|静音):(\d+(\.\d+)?)\}/i);const confirmMatch=currentLine.match(/^\{(confirm|确认)\}$/i);
     if(confirmMatch){const shouldContinue=await listenAndRecognize({confirmMode:true});if(!shouldContinue){cancelRequested=true;setError('已取消。');}}
     else if(pauseMatch){const duration=parseFloat(pauseMatch[2]);try{await listenAndRecognize({duration});}catch(e){setError('语音识别失败: '+e);cancelRequested=true;}}
-    else{const{utterText,voice,rate}=parseLine(currentLine);if(!voice){setError('未找到语音。');break;}try{await speakLine(utterText,voice,rate);}catch(e){console.error(e);setError('朗读出错。');break;}}
+    else{const{utterText,voice,rate}=parseLine(currentLine);if(!utterText)continue;if(!voice){setError('未找到语音。');break;}try{await speakLine(utterText,voice,rate);}catch(e){console.error(e);setError('朗读出错。');break;}}
   }
   synth.cancel();updateActiveLine(-1);btnCancel.disabled=true;
   try{const wavBlob=recorder.stop();const a=document.createElement('a');a.href=URL.createObjectURL(wavBlob);a.download='tts-audio.wav';a.click();setError('WAV 文件已下载。');}catch(e){setError('生成 WAV 失败。');}
@@ -287,7 +335,7 @@ async function speakAndDownload(){
 }
 
 btnCancel.addEventListener('click',()=>{cancelRequested=true;synth.cancel();setError('已取消。');});
-btnRead.addEventListener('click',readAloud);btnSpeakDownload.addEventListener('click',speakAndDownload);renderPreview();
+btnRead.addEventListener('click',readAloud);btnSpeakDownload.addEventListener('click',speakAndDownload);renderPreview();initTtsFilters();
 </script>
 </body>
 </html>
