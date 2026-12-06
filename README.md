@@ -18,4 +18,6 @@
 <li><a href="https://seki999.github.io/VocabVerse_AI/#/" target="_blank" rel="noopener noreferrer">七个场景背单词</a></li>  
   <li><a href="https://seki999.github.io/AWS_Cloud_Ops_Adventure_Web" target="_blank" rel="noopener noreferrer">aws游戏</a></li>
   <li><a href="https://seki999.github.io/OCI_Cloud_Commander_Web" target="_blank" rel="noopener noreferrer">oci游戏</a></li>
+<li><a href="https://drive.google.com/drive/folders/1ppICGPMQ13OSu6yHTiejCR7BVtKf6VgG?usp=sharing" target="_blank" rel="noopener noreferrer">英语书</a></li>
+  
 </ul>
